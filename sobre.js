@@ -197,10 +197,15 @@
   }
   const puedeEscribir = () => !!(buzon && !buzonCerrado && escribir && llaveActual);
   async function leerBuzon(llave) {
-    const duenio = buzon.repo.split('/')[0], res = [];
+    const duenio = buzon.repo.split('/')[0], res = [], sinPermiso = { Accept: 'application/vnd.github+json' };
+    let conPermiso = true;
     for (let pagina = 1; pagina <= 5; pagina++) {
-      const r = await fetch(`${API}${buzon.repo}/issues?state=open&per_page=100&page=${pagina}`,
-        { headers: cabeceras(), cache: 'no-store' });
+      const url = `${API}${buzon.repo}/issues?state=open&per_page=100&page=${pagina}`;
+      let r = await fetch(url, { headers: conPermiso ? cabeceras() : sinPermiso, cache: 'no-store' });
+      if (r.status === 401 && conPermiso) {      // el permiso venció: el repositorio es público, así que las cartas se siguen leyendo
+        buzonCerrado = true; conPermiso = false;
+        r = await fetch(url, { headers: sinPermiso, cache: 'no-store' });
+      }
       revisarRespuesta(r);
       const lote = await r.json();
       for (const it of lote) {
