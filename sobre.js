@@ -20,16 +20,23 @@
   const lectura = $('#lectura'), veloLectura = $('#veloLectura'), hoja = $('#hoja'), texto = $('#texto');
   const acciones = $('#acciones'), btnGuardar = $('#btnGuardar'), btnArchivo = $('#btnArchivo');
   const archivo = $('#archivo'), lista = $('#listaCartas'), btnVolver = $('#btnVolver');
-  const btnResponder = $('#btnResponder');
+  const btnResponder = $('#btnResponder'), btnMesa = $('#btnMesa');
   const escribir = $('#escribir'), hojaNueva = $('#hojaNueva'), fechaNueva = $('#fechaNueva');
   const cuerpoNuevo = $('#cuerpoNuevo'), firmaNueva = $('#firmaNueva'), avisoEscribir = $('#avisoEscribir');
+  const paraNuevo = $('#paraNuevo'), tituloNuevo = $('#tituloNuevo');
   const btnEnviar = $('#btnEnviar'), btnCancelar = $('#btnCancelar');
+  const btnEscribirNueva = $('#btnEscribirNueva'), avisoMesa = $('#avisoMesa');
 
   let estado = 'cargando';      // cargando · cerrado · abriendo · leyendo · guardando · guardada · bloqueado · escribiendo · enviando
   let cartas = [];
   let actual = null;
   let llaveActual = null;
-  let buzon = null;             // { repo, token }: donde quedan las cartas que se responden desde la página
+  let buzon = null;             // { repo, token, vence }: donde quedan las cartas que se escriben desde la página
+  let buzonCerrado = false;     // GitHub ya no acepta el permiso: Fer tiene que renovarlo
+  let nombreEl = 'Fer', nombreElla = 'Paola', paraElla = 'Paola';
+  let modo = 'respuesta';       // respuesta (a la carta que se está leyendo) · nueva (desde la mesa)
+  let antesDeEscribir = 'leyendo';
+  let paraElegido = '';
   let flotando = null;
   let observador = null;
 
@@ -56,14 +63,25 @@
     escribir(k, v) { try { localStorage.setItem('costumbre.' + k, v); } catch (_) { /* modo privado */ } },
     borrar(k) { try { localStorage.removeItem('costumbre.' + k); } catch (_) { /* nada */ } }
   };
-  if (qs.has('reiniciar')) almacen.borrar('leidas');
+  const comoElla = qs.has('reiniciar');           // vista previa en el PC: todo se ve como la primera vez
+  if (comoElla) almacen.borrar('leidas');
   let leidas;
   try { leidas = new Set(JSON.parse(almacen.leer('leidas') || '[]')); } catch (_) { leidas = new Set(); }
   const marcarLeida = id => { leidas.add(id); almacen.escribir('leidas', JSON.stringify([...leidas])); };
   let enviadas;                 // cartas escritas en este teléfono: para quien las escribió ya están leídas
   try { enviadas = new Set(JSON.parse(almacen.leer('enviadas') || '[]')); } catch (_) { enviadas = new Set(); }
   const marcarEnviada = id => { enviadas.add(id); almacen.escribir('enviadas', JSON.stringify([...enviadas])); };
-  const esLeida = c => leidas.has(c.id) || enviadas.has(c.id);
+  // Quién usa este teléfono: se sabe cuando escribe una carta (y queda guardado aquí).
+  let yo = comoElla ? '' : (almacen.leer('yo') || '');
+  const primera = s => String(s || '').trim().split(/\s+/)[0] || '';
+  const mismo = (a, b) => !!a && !!b && a.toLocaleLowerCase('es') === b.toLocaleLowerCase('es');
+  const remiteDe = c => primera(c.remite) || nombreEl;
+  const esDeEl = c => mismo(remiteDe(c), nombreEl);
+  const esMia = c => !!yo && mismo(remiteDe(c), yo);
+  const otroDe = n => (mismo(n, nombreEl) ? nombreElla : nombreEl);
+  const inicial = n => (primera(n).charAt(0) || '?').toLocaleUpperCase('es');
+  function fijarYo(n) { n = primera(n); if (!n || comoElla) return; yo = n; almacen.escribir('yo', n); }
+  const esLeida = c => leidas.has(c.id) || enviadas.has(c.id) || esMia(c);
   const momentoDe = c => String(c.momento || c.fecha || '');
   const ordenar = l => l.slice().sort((a, b) => momentoDe(b).localeCompare(momentoDe(a)) || String(b.id).localeCompare(String(a.id)));
 
@@ -172,12 +190,18 @@
   /* ---------- el buzón: cada respuesta queda sellada como un «issue» del repositorio ---------- */
   const API = 'https://api.github.com/repos/';
   const cabeceras = () => ({ Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + buzon.token });
+  function revisarRespuesta(r) {               // 401: el permiso venció o se borró; hay que renovarlo
+    if (r.ok) return;
+    if (r.status === 401 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') !== '0')) buzonCerrado = true;
+    throw new Error('buzón ' + r.status);
+  }
+  const puedeEscribir = () => !!(buzon && !buzonCerrado && escribir && llaveActual);
   async function leerBuzon(llave) {
     const duenio = buzon.repo.split('/')[0], res = [];
     for (let pagina = 1; pagina <= 5; pagina++) {
       const r = await fetch(`${API}${buzon.repo}/issues?state=open&per_page=100&page=${pagina}`,
         { headers: cabeceras(), cache: 'no-store' });
-      if (!r.ok) throw new Error('buzón ' + r.status);
+      revisarRespuesta(r);
       const lote = await r.json();
       for (const it of lote) {
         if (it.pull_request || String(it.user && it.user.login).toLowerCase() !== duenio.toLowerCase()) continue;
@@ -195,7 +219,7 @@
       method: 'POST', headers: { ...cabeceras(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: 'Carta sellada', body: JSON.stringify(paquete) })
     });
-    if (!r.ok) throw new Error('buzón ' + r.status);
+    revisarRespuesta(r);
     return (await r.json()).number;
   }
   // Las que se enviaron desde este teléfono: GitHub puede tardar unos segundos en listarlas
@@ -387,8 +411,11 @@
   }
 
   /* ---------- pistas y flote ---------- */
-  function mostrarPista(t) { pista.firstElementChild.textContent = t; pista.classList.add('visible'); }
-  function ocultarPista() { pista.classList.remove('visible'); }
+  function mostrarPista(t) {
+    pista.firstElementChild.textContent = t; pista.classList.add('visible');
+    if (btnMesa && cartas.length) btnMesa.classList.add('visible');
+  }
+  function ocultarPista() { pista.classList.remove('visible'); if (btnMesa) btnMesa.classList.remove('visible'); }
   function flotar() {
     if (reducido || flotando) return;
     flotando = flota.animate([                       // parte y vuelve al reposo: nunca da un salto
@@ -485,7 +512,7 @@
     hoja.style.transform = '';
     texto.style.opacity = '0';
     acciones.classList.remove('visible');
-    if (btnResponder) btnResponder.hidden = !buzon || !escribir || !actual || enviadas.has(actual.id);   // no se responde la carta propia
+    if (btnResponder) btnResponder.hidden = !puedeEscribir() || !actual || enviadas.has(actual.id) || esMia(actual);   // no se responde la carta propia
     pie.classList.remove('visible');
     lectura.classList.add('visible');
     lectura.setAttribute('aria-hidden', 'false');
@@ -613,21 +640,45 @@
     else if (estado === 'bloqueado') sacudir();
   }
 
-  /* ---------- responder: una hoja en blanco que se sella y queda en el buzón ---------- */
+  /* ---------- escribir: una hoja en blanco que se sella y queda en el buzón ----------
+     Desde una carta abierta es una respuesta; desde la mesa, una carta nueva para el otro. */
   const fechaLarga = d => d.toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
   const dos = n => String(n).padStart(2, '0');
   function crecer() { cuerpoNuevo.style.height = 'auto'; cuerpoNuevo.style.height = cuerpoNuevo.scrollHeight + 'px'; }
-  function guardarBorrador() { almacen.escribir('borrador', JSON.stringify({ cuerpo: cuerpoNuevo.value, firma: firmaNueva.value })); }
+  function guardarBorrador() {
+    almacen.escribir('borrador', JSON.stringify({ cuerpo: cuerpoNuevo.value, firma: firmaNueva.value, titulo: tituloNuevo ? tituloNuevo.value : '' }));
+  }
   let tBorrador;
   const guardarBorradorPronto = () => { clearTimeout(tBorrador); tBorrador = setTimeout(guardarBorrador, 400); };
 
-  function abrirEscribir() {
-    if (estado !== 'leyendo' || !buzon || !escribir) return;
+  function pintarPara() {                      // a quién va: fijo si es respuesta; a elegir si es nueva
+    if (!paraNuevo) return;
+    if (modo === 'respuesta') {
+      paraNuevo.innerHTML = `<span class="rotulo">Para</span><span class="nombre">${escapar(remiteDe(actual || {}))}</span>`;
+      return;
+    }
+    paraNuevo.innerHTML = '<span class="rotulo">Para</span>' + [nombreElla, nombreEl].map(n => {
+      const si = mismo(n, paraElegido);
+      return `<button type="button" class="chip${si ? ' elegido' : ''}" data-para="${escapar(n)}" aria-pressed="${si}">${escapar(n)}</button>`;
+    }).join('');
+  }
+
+  function abrirEscribir(nueva) {
+    if (!puedeEscribir() || estado === 'escribiendo' || estado === 'enviando' || estado === 'abriendo') return;
+    if (!nueva && (estado !== 'leyendo' || !actual)) return;
+    modo = nueva ? 'nueva' : 'respuesta';
+    antesDeEscribir = estado;
     estado = 'escribiendo';
+    if (nueva) paraElegido = yo ? otroDe(yo) : '';
+    pintarPara();
     let b = {};
     try { b = JSON.parse(almacen.leer('borrador') || '{}') || {}; } catch (_) { b = {}; }
     cuerpoNuevo.value = b.cuerpo || '';
     firmaNueva.value = b.firma || '';
+    if (tituloNuevo) {
+      tituloNuevo.value = b.titulo || '';
+      tituloNuevo.placeholder = !nueva && actual.titulo ? `Respuesta a «${actual.titulo}»` : 'Un título, si quieres';
+    }
     fechaNueva.textContent = fechaLarga(new Date());
     avisoEscribir.textContent = '';
     btnEnviar.disabled = false; btnEnviar.textContent = 'Enviar';
@@ -642,27 +693,38 @@
     guardarBorrador();
     escribir.classList.remove('visible');
     escribir.setAttribute('aria-hidden', 'true');
-    estado = 'leyendo';
+    estado = antesDeEscribir;
   }
   async function enviar() {
     if (estado !== 'escribiendo') return;
     const cuerpo = cuerpoNuevo.value.replace(/\s+$/, '');
+    if (modo === 'nueva' && !paraElegido) { avisoEscribir.textContent = 'Elige para quién es la carta.'; return; }
     if (!cuerpo.trim()) { avisoEscribir.textContent = 'Primero escribe tu carta.'; cuerpoNuevo.focus(); return; }
     estado = 'enviando';
     guardarBorrador();
     btnEnviar.disabled = true; btnEnviar.textContent = 'Sellando…';
     avisoEscribir.textContent = '';
     const ahora = new Date(), de = actual || {}, firma = firmaNueva.value.trim();
+    const titulo = tituloNuevo ? tituloNuevo.value.trim() : '';
     const fecha = `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}`;
+    let remite, para, enRespuestaA = '';
+    if (modo === 'respuesta') {
+      remite = primera(de.para) || nombreElla;
+      para = remiteDe(de);
+      enRespuestaA = de.id || '';
+    } else {
+      para = paraElegido;
+      remite = otroDe(para);
+    }
     const carta = {
-      titulo: de.titulo ? `Respuesta a «${de.titulo}»` : 'Una carta para ti',
-      para: de.remite || 'Fer',
-      remite: String(de.para || '').trim().split(/\s+/)[0] || 'Pao',
-      sello: String(de.sello || 'F·P').split('·').reverse().join('·'),
+      titulo: titulo || (modo === 'respuesta' && de.titulo ? `Respuesta a «${de.titulo}»` : 'Una carta para ti'),
+      para: mismo(para, nombreElla) ? paraElla : para,
+      remite,
+      sello: `${inicial(remite)}·${inicial(para)}`,
       fecha, momento: `${fecha}T${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`,
       fechaTexto: fechaLarga(ahora),
       cuerpo: firma ? `${cuerpo}\n\n${firma}` : cuerpo,
-      enRespuestaA: de.id || ''
+      enRespuestaA
     };
     try {
       const paquete = await sellarPaquete(llaveActual, carta);
@@ -673,14 +735,17 @@
     } catch (_) {
       estado = 'escribiendo';
       btnEnviar.disabled = false; btnEnviar.textContent = 'Enviar';
-      avisoEscribir.textContent = 'No se pudo enviar. Tu carta quedó guardada aquí: revisa la conexión y vuelve a intentarlo.';
+      avisoEscribir.textContent = buzonCerrado
+        ? `El buzón está cerrado por ahora: ${nombreEl} tiene que renovarlo. Tu carta quedó guardada aquí.`
+        : 'No se pudo enviar. Tu carta quedó guardada aquí: revisa la conexión y vuelve a intentarlo.';
       return;
     }
+    fijarYo(remite);
     marcarEnviada(carta.id);
     almacen.borrar('borrador');
     cartas = ordenar([...cartas, carta]);
-    btnArchivo.hidden = cartas.length < 2;
     await anim(hojaNueva, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-46px) scale(.88)' }], { duration: 700, easing: 'cubic-bezier(.5,0,.25,1)' });
+    cerrarArchivo();
     escribir.classList.remove('visible');
     escribir.setAttribute('aria-hidden', 'true');
     hojaNueva.style.opacity = ''; hojaNueva.style.transform = '';
@@ -696,22 +761,76 @@
     entrar('Le llegará la próxima vez que abra el enlace');
   }
 
-  /* ---------- nuestras cartas ---------- */
-  function armarArchivo() {
-    lista.innerHTML = cartas.map((c, i) => {
-      const leida = esLeida(c);
-      return `<li><button type="button" class="mini${leida ? ' leida' : ''}" data-i="${i}">
-        <span class="mini-sobre"><span class="mini-sello"></span></span>
-        <span class="mini-txt"><em>${escapar(c.fechaTexto || '')} · de ${escapar(c.remite || 'Fer')}</em><strong>${escapar(c.titulo || 'Una carta')}</strong>${leida ? '' : '<span class="nueva">sin abrir</span>'}</span>
+  /* ---------- nuestra mesa: las cartas de cada uno en su lado, la más nueva arriba ---------- */
+  const hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  function htmlCartaMesa(c) {
+    const leida = esLeida(c), r = azar(hash(c.id) % 2147483646 + 1);
+    const giro = ((r() - .5) * 5.2).toFixed(2), corre = ((r() - .5) * 12).toFixed(1);
+    const remite = remiteDe(c), sello = c.sello || `${inicial(remite)}·${inicial(otroDe(remite))}`;
+    const etiqueta = `${c.titulo || 'Una carta'}, ${c.fechaTexto || ''}${leida ? '' : ', sin abrir'}`;
+    return `<li><button type="button" class="carta-mesa ${leida ? 'abierta' : 'cerrada'}" data-i="${cartas.indexOf(c)}" style="--giro:${giro}deg;--corre:${corre}px" aria-label="${escapar(etiqueta)}">
+        <span class="sm-marco" aria-hidden="true"><span class="sm">
+          <span class="sm-solapa"><i></i></span>
+          <span class="sm-forro"></span>
+          <span class="sm-hoja"></span>
+          <span class="sm-cuerpo"><i class="sm-lados"></i><i class="sm-fondo"><b></b></i></span>
+          <span class="sm-sello">${svgSello(sello)}</span>
+        </span></span>
+        <span class="pie-carta" aria-hidden="true"><em>${escapar(c.fechaTexto || '')}</em><strong>${escapar(c.titulo || 'Una carta')}</strong>${leida ? '' : '<span class="nueva">sin abrir</span>'}</span>
       </button></li>`;
-    }).join('');
   }
-  function abrirArchivo() { armarArchivo(); archivo.classList.add('visible'); archivo.setAttribute('aria-hidden', 'false'); }
-  function cerrarArchivo() { archivo.classList.remove('visible'); archivo.setAttribute('aria-hidden', 'true'); }
-  async function elegir(i) {
+  function htmlLado(quien, suyas) {
+    const n = suyas.length, otro = otroDe(quien);
+    const cuantas = n ? `${n === 1 ? 'una carta' : n + ' cartas'} para ${otro}` : 'todavía ninguna';
+    const vacia = mismo(quien, yo) ? 'Aquí quedarán tus cartas' : `Aquí quedarán las cartas de ${quien}`;
+    return `<section class="lado"><h3><span class="quien">${escapar(quien)}</span><span class="cuantas">${escapar(cuantas)}</span></h3>` +
+      (n ? `<ol class="pila">${suyas.map(htmlCartaMesa).join('')}</ol>` : `<p class="vacia">${escapar(vacia)}</p>`) + '</section>';
+  }
+  function avisoDelBuzon() {
+    if (!buzon) return '';
+    if (buzonCerrado) return `El buzón está cerrado por ahora: ${nombreEl} tiene que renovarlo.`;
+    const vence = /^\d{4}-\d{2}-\d{2}$/.test(buzon.vence || '') ? new Date(buzon.vence + 'T12:00:00') : null;
+    if (vence && (vence - Date.now()) / 864e5 <= 30) return `El buzón vence el ${fechaLarga(vence)}: ${nombreEl} tiene que renovarlo.`;
+    return '';
+  }
+  function armarMesa() {
+    lista.innerHTML = htmlLado(nombreEl, cartas.filter(esDeEl)) + htmlLado(nombreElla, cartas.filter(c => !esDeEl(c)));
+    if (avisoMesa) avisoMesa.textContent = avisoDelBuzon();
+    if (btnEscribirNueva) btnEscribirNueva.hidden = !puedeEscribir();
+  }
+  function abrirArchivo(e) {
+    if (archivo.classList.contains('visible')) return;
+    armarMesa();
+    const o = e && e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : null;
+    archivo.style.transformOrigin = o && o.width ? `${(o.left + o.width / 2).toFixed(0)}px ${(o.top + o.height / 2).toFixed(0)}px` : '50% 62%';
+    archivo.scrollTop = 0;
+    archivo.classList.add('visible');
+    archivo.setAttribute('aria-hidden', 'false');
+    if (reducido) return;
+    archivo.animate([{ transform: 'scale(.93)' }, { transform: 'none' }], { duration: 850, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    lista.querySelectorAll('.lado').forEach((lado, col) => {          // las cartas bajan a la mesa una tras otra
+      lado.querySelectorAll('h3, .carta-mesa, .vacia').forEach((el, k) => {
+        el.animate([{ opacity: 0, transform: 'translateY(-14px) scale(1.03)' }, { opacity: 1, transform: 'none' }],
+          { duration: 760, delay: 140 + k * 85 + col * 45, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+      });
+    });
+  }
+  function cerrarArchivo() {
+    if (!archivo.classList.contains('visible')) return;
+    archivo.classList.remove('visible');
+    archivo.setAttribute('aria-hidden', 'true');
+    if (reducido) return;
+    const a = archivo.animate([{ transform: 'none' }, { transform: 'scale(.95)' }], { duration: 600, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    a.finished.then(() => a.cancel(), () => {});
+  }
+  async function elegir(i, boton) {
     const c = cartas[i];
+    if (!c || estado === 'abriendo' || estado === 'guardando') return;
+    if (boton && !reducido) {                  // la carta elegida se levanta de la mesa
+      const sm = boton.querySelector('.sm-marco');
+      if (sm) await sm.animate([{ transform: 'none' }, { transform: 'translateY(-10px) scale(1.06)' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }).finished.catch(() => {});
+    }
     cerrarArchivo();
-    if (!c) return;
     if (estado === 'leyendo') await guardar();
     actual = c;
     reiniciarSobre();
@@ -720,6 +839,7 @@
     estado = 'cerrado';
     encabezado.textContent = c.titulo || 'Una carta para ti';
     anim(encabezado, [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
+    anim(sobre, [{ opacity: 0, transform: 'translateY(-22px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 950, easing: 'cubic-bezier(.2,.7,.2,1)' });
     flotar();
     mostrarPista('Toca el sobre para abrirla');
   }
@@ -796,18 +916,25 @@
     if (!datos || !Array.isArray(datos.cartas) || !datos.cartas.length) return bloquear();
     almacen.escribir('llave', llave);
     llaveActual = llave;
+    const deEl = datos.cartas.find(c => c.para) || datos.cartas[0];   // las del paquete las escribe él
+    nombreEl = primera(deEl.remite) || 'Fer';
+    paraElla = String(deEl.para || 'Paola').trim() || 'Paola';
+    nombreElla = primera(paraElla);
     const leidasDelBuzon = await delBuzon;
     cartas = ordenar([...datos.cartas, ...(leidasDelBuzon || []), ...(await cartasPropias(llave, leidasDelBuzon))]);
+    if (!yo) { const propia = cartas.find(c => enviadas.has(c.id)); if (propia) fijarYo(remiteDe(propia)); }
     const sinAbrir = cartas.filter(c => !esLeida(c));
-    actual = sinAbrir[0] || cartas.find(c => !enviadas.has(c.id)) || cartas[0];
+    actual = sinAbrir[0] || cartas.find(c => !enviadas.has(c.id) && !esMia(c)) || cartas[0];
     prepararSobre(actual);
     armarTexto(actual);
-    btnArchivo.hidden = cartas.length < 2;
+    btnArchivo.hidden = false;
+    btnArchivo.textContent = 'Nuestra mesa';
     encabezado.textContent = sinAbrir.length > 1 ? `Tienes ${sinAbrir.length} cartas sin abrir`
       : (sinAbrir.length === 1 ? 'Tienes una carta' : 'Una carta para ti');
     estado = 'cerrado';
     entrar();
-    if (qs.get('estado') === 'lectura') { rapidez = 40; setTimeout(abrir, 60); }   // solo para revisar
+    if (qs.get('estado') === 'lectura') { rapidez = 40; setTimeout(abrir, 60); return; }   // solo para revisar
+    if (!sinAbrir.length && cartas.length > 1) abrirArchivo();       // sin nada nuevo, se llega a la mesa
   }
 
   sobre.addEventListener('click', alTocarSobre);
@@ -815,10 +942,20 @@
   document.addEventListener('pointerdown', e => { if (estado === 'abriendo' && e.isPrimary) apurar(); }, true);
   btnGuardar.addEventListener('click', guardar);
   btnArchivo.addEventListener('click', abrirArchivo);
+  if (btnMesa) btnMesa.addEventListener('click', abrirArchivo);
   btnVolver.addEventListener('click', cerrarArchivo);
-  lista.addEventListener('click', e => { const b = e.target.closest('.mini'); if (b) elegir(Number(b.dataset.i)); });
-  if (btnResponder && escribir) {              // con un index.html viejo en caché, la página sigue funcionando sin responder
-    btnResponder.addEventListener('click', abrirEscribir);
+  lista.addEventListener('click', e => { const b = e.target.closest('.carta-mesa'); if (b) elegir(Number(b.dataset.i), b); });
+  if (btnResponder && escribir) {              // con un index.html viejo en caché, la página sigue funcionando sin escribir
+    btnResponder.addEventListener('click', () => abrirEscribir(false));
+    if (btnEscribirNueva) btnEscribirNueva.addEventListener('click', () => abrirEscribir(true));
+    if (paraNuevo) paraNuevo.addEventListener('click', e => {
+      const b = e.target.closest('.chip');
+      if (!b) return;
+      paraElegido = b.dataset.para;
+      pintarPara();
+      avisoEscribir.textContent = '';
+    });
+    if (tituloNuevo) tituloNuevo.addEventListener('input', guardarBorradorPronto);
     btnEnviar.addEventListener('click', enviar);
     btnCancelar.addEventListener('click', cerrarEscribir);
     cuerpoNuevo.addEventListener('input', () => { crecer(); guardarBorradorPronto(); });
@@ -826,11 +963,11 @@
   }
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (archivo.classList.contains('visible')) cerrarArchivo();
-    else if (estado === 'escribiendo') cerrarEscribir();
+    if (estado === 'escribiendo') cerrarEscribir();
+    else if (archivo.classList.contains('visible')) cerrarArchivo();
     else if (estado === 'leyendo') guardar();
   });
 
-  window.__costumbre = { get estado() { return estado; }, abrir: alTocarSobre, guardar, apurar };
+  window.__costumbre = { get estado() { return estado; }, get yo() { return yo; }, abrir: alTocarSobre, guardar, apurar, mesa: abrirArchivo };
   iniciar();
 })();
