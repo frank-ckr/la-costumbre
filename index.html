@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a1734">
+<meta name="color-scheme" content="dark">
+<title>Tienes una carta</title>
+<meta name="description" content="Ábrela con calma.">
+<meta property="og:title" content="Tienes una carta">
+<meta property="og:description" content="Ábrela con calma.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://frank-ckr.github.io/la-costumbre/portada.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Un sobre cerrado con lacre rojo en un cielo azul marino">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1d40'/%3E%3Crect x='9' y='17' width='46' height='31' rx='3' fill='%23efe3c7'/%3E%3Cpath d='M9 18 L32 37 L55 18' fill='none' stroke='%23cdb98f' stroke-width='2'/%3E%3Ccircle cx='32' cy='36' r='7' fill='%239b1f29'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=Dancing+Script:wght@500&family=Pinyon+Script&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- Degradados y filtros compartidos (lacre, papel, tinta) -->
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="gCera" cx="38%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#c8414a"/>
+      <stop offset=".42" stop-color="#9f212b"/>
+      <stop offset=".82" stop-color="#78141c"/>
+      <stop offset="1" stop-color="#5a0d14"/>
+    </radialGradient>
+    <radialGradient id="gCeraDentro" cx="64%" cy="68%" r="90%">
+      <stop offset="0" stop-color="#ad2b33"/>
+      <stop offset="1" stop-color="#7a141c"/>
+    </radialGradient>
+    <radialGradient id="gBrillo">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gLateral" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ddcba6"/>
+      <stop offset=".5" stop-color="#e9d9b9"/>
+      <stop offset="1" stop-color="#dac7a1"/>
+    </linearGradient>
+    <linearGradient id="gInferior" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#e7d7b6"/>
+      <stop offset="1" stop-color="#f2e6cc"/>
+    </linearGradient>
+    <linearGradient id="gCieloEst" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1a3c"/>
+      <stop offset="1" stop-color="#25407a"/>
+    </linearGradient>
+    <filter id="fBolsillo" x="-3%" y="-8%" width="106%" height="116%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="2.1" numOctaves="2" seed="8" result="ruido"/>
+      <feColorMatrix in="ruido" type="matrix" values="0 0 0 0 .40  0 0 0 0 .31  0 0 0 0 .18  0 0 0 .9 -.36" result="motas"/>
+      <feComposite in="motas" in2="SourceGraphic" operator="in" result="motasPapel"/>
+      <feMerge result="papel"><feMergeNode in="SourceGraphic"/><feMergeNode in="motasPapel"/></feMerge>
+      <feDropShadow in="papel" dx="0" dy="-.35" stdDeviation=".65" flood-color="#5b4520" flood-opacity=".32"/>
+    </filter>
+    <filter id="fTinta" x="-4%" y="-6%" width="108%" height="112%">
+      <feTurbulence type="fractalNoise" baseFrequency=".95" numOctaves="2" seed="4" result="r"/>
+      <feColorMatrix in="r" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.3 1.72" result="m"/>
+      <feComposite in="SourceGraphic" in2="m" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<canvas id="cielo" aria-hidden="true"></canvas>
+<div id="brillos" class="brillos" aria-hidden="true"></div>
+
+<main id="escena" class="escena">
+  <p id="encabezado" class="encabezado"></p>
+
+  <div class="sobre-zona">
+    <div id="flota" class="flota">
+      <div id="sobre" class="sobre" role="button" tabindex="0" aria-label="Abrir la carta">
+        <div id="sombra" class="sombra"></div>
+
+        <!-- Cara con la dirección -->
+        <div id="frente" class="cara frente">
+          <div id="estampilla" class="estampilla"></div>
+          <div id="matasellos" class="matasellos"></div>
+          <div class="direccion">
+            <span id="dir1" class="d1"></span>
+            <span id="dir2" class="d2"></span>
+            <span id="dir3" class="d3"></span>
+          </div>
+          <div class="ajena-txt"><span>Esta carta</span><span>tiene dueña</span></div>
+          <div class="velo-cara"></div>
+        </div>
+
+        <!-- Cara de la solapa y el lacre -->
+        <div id="dorso" class="cara dorso">
+          <div class="interior forro"></div>
+          <div id="cartaChica" class="carta-chica"></div>
+          <svg class="bolsillo" viewBox="0 0 145 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0,0 L70.1,55.4 Q72.5,57.5 74.9,55.4 L145,0 L145,100 L0,100 Z" fill="url(#gLateral)" filter="url(#fBolsillo)"/>
+            <path d="M0,100 L69.4,46.6 Q72.5,44.2 75.6,46.6 L145,100 Z" fill="url(#gInferior)" filter="url(#fBolsillo)"/>
+          </svg>
+          <div id="selloAbajo" class="sello sello-abajo"></div>
+          <div id="solapa" class="solapa">
+            <div class="solapa-papel">
+              <div class="cara-fuera">
+                <span id="remite" class="remite"></span>
+              </div>
+              <div class="cara-dentro forro"></div>
+            </div>
+            <div id="selloArriba" class="sello sello-arriba"></div>
+          </div>
+          <div class="velo-cara"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p id="pista" class="pista"><span></span></p>
+</main>
+
+<p id="pie" class="pie">para que no se pierda la costumbre</p>
+
+<section id="lectura" class="lectura" aria-hidden="true">
+  <div id="veloLectura" class="velo-lectura"></div>
+  <article id="hoja" class="hoja" data-letra="clasica"><div id="texto" class="texto"></div></article>
+  <nav id="acciones" class="acciones">
+    <button type="button" id="btnGuardar">Guardar la carta</button>
+    <button type="button" id="btnArchivo" hidden>Nuestras cartas</button>
+  </nav>
+</section>
+
+<section id="archivo" class="archivo" aria-hidden="true">
+  <h2>Nuestras cartas</h2>
+  <ol id="listaCartas" class="lista-cartas"></ol>
+  <button type="button" id="btnVolver" class="volver">Volver</button>
+</section>
+
+<noscript><p class="sin-js">Esta carta necesita JavaScript para abrirse.</p></noscript>
+<script src="cartas.js"></script>
+<script src="sobre.js"></script>
+</body>
+</html>
