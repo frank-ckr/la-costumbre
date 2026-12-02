@@ -485,7 +485,7 @@
     hoja.style.transform = '';
     texto.style.opacity = '0';
     acciones.classList.remove('visible');
-    btnResponder.hidden = !buzon || !actual || enviadas.has(actual.id);   // no se responde la carta propia
+    if (btnResponder) btnResponder.hidden = !buzon || !escribir || !actual || enviadas.has(actual.id);   // no se responde la carta propia
     pie.classList.remove('visible');
     lectura.classList.add('visible');
     lectura.setAttribute('aria-hidden', 'false');
@@ -622,7 +622,7 @@
   const guardarBorradorPronto = () => { clearTimeout(tBorrador); tBorrador = setTimeout(guardarBorrador, 400); };
 
   function abrirEscribir() {
-    if (estado !== 'leyendo' || !buzon) return;
+    if (estado !== 'leyendo' || !buzon || !escribir) return;
     estado = 'escribiendo';
     let b = {};
     try { b = JSON.parse(almacen.leer('borrador') || '{}') || {}; } catch (_) { b = {}; }
@@ -817,11 +817,13 @@
   btnArchivo.addEventListener('click', abrirArchivo);
   btnVolver.addEventListener('click', cerrarArchivo);
   lista.addEventListener('click', e => { const b = e.target.closest('.mini'); if (b) elegir(Number(b.dataset.i)); });
-  btnResponder.addEventListener('click', abrirEscribir);
-  btnEnviar.addEventListener('click', enviar);
-  btnCancelar.addEventListener('click', cerrarEscribir);
-  cuerpoNuevo.addEventListener('input', () => { crecer(); guardarBorradorPronto(); });
-  firmaNueva.addEventListener('input', guardarBorradorPronto);
+  if (btnResponder && escribir) {              // con un index.html viejo en caché, la página sigue funcionando sin responder
+    btnResponder.addEventListener('click', abrirEscribir);
+    btnEnviar.addEventListener('click', enviar);
+    btnCancelar.addEventListener('click', cerrarEscribir);
+    cuerpoNuevo.addEventListener('input', () => { crecer(); guardarBorradorPronto(); });
+    firmaNueva.addEventListener('input', guardarBorradorPronto);
+  }
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (archivo.classList.contains('visible')) cerrarArchivo();
