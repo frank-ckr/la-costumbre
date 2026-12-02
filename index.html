@@ -127,8 +127,24 @@
   <div id="veloLectura" class="velo-lectura"></div>
   <article id="hoja" class="hoja" data-letra="clasica"><div id="texto" class="texto"></div></article>
   <nav id="acciones" class="acciones">
+    <button type="button" id="btnResponder" class="principal" hidden>Responder</button>
     <button type="button" id="btnGuardar">Guardar la carta</button>
     <button type="button" id="btnArchivo" hidden>Nuestras cartas</button>
+  </nav>
+</section>
+
+<section id="escribir" class="escribir" aria-hidden="true">
+  <article id="hojaNueva" class="hoja hoja-nueva" data-letra="clasica">
+    <div class="texto">
+      <p id="fechaNueva" class="b fecha"></p>
+      <textarea id="cuerpoNuevo" class="cuerpo-nuevo" rows="9" placeholder="Mi amor:&#10;&#10;Escribe aquí tu carta…" aria-label="Tu carta"></textarea>
+      <label class="firma-nueva"><input id="firmaNueva" type="text" placeholder="Tu firma" aria-label="Tu firma" autocomplete="off" maxlength="60"></label>
+    </div>
+  </article>
+  <p id="avisoEscribir" class="aviso-escribir" role="status" aria-live="polite"></p>
+  <nav class="acciones visible">
+    <button type="button" id="btnEnviar" class="principal">Enviar</button>
+    <button type="button" id="btnCancelar">Volver</button>
   </nav>
 </section>
 
