@@ -376,6 +376,7 @@ body::after {
 /* la madera, iluminada por una lámpara desde arriba; los bordes se pierden en la noche */
 .tablero {
   position: relative; isolation: isolate; max-width: 860px; margin: clamp(8px, 2vh, 22px) auto 0;
+  min-height: max(340px, calc(100vh - 270px));         /* con pocas cartas la mesa igual llena la pantalla */
   padding: clamp(36px, 6vh, 62px) clamp(14px, 4.5vw, 52px) clamp(50px, 9vh, 86px);
 }
 .tablero::before {
