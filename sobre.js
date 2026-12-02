@@ -25,7 +25,7 @@
   const cuerpoNuevo = $('#cuerpoNuevo'), firmaNueva = $('#firmaNueva'), avisoEscribir = $('#avisoEscribir');
   const paraNuevo = $('#paraNuevo'), tituloNuevo = $('#tituloNuevo');
   const btnEnviar = $('#btnEnviar'), btnCancelar = $('#btnCancelar');
-  const btnEscribirNueva = $('#btnEscribirNueva'), avisoMesa = $('#avisoMesa');
+  const btnEscribirNueva = $('#btnEscribirNueva'), avisoMesa = $('#avisoMesa'), nuevasMesa = $('#nuevasMesa');
 
   let estado = 'cargando';      // cargando · cerrado · abriendo · leyendo · guardando · guardada · bloqueado · escribiendo · enviando
   let cartas = [];
@@ -33,10 +33,10 @@
   let llaveActual = null;
   let buzon = null;             // { repo, token, vence }: donde quedan las cartas que se escriben desde la página
   let buzonCerrado = false;     // GitHub ya no acepta el permiso: Fer tiene que renovarlo
-  let nombreEl = 'Fer', nombreElla = 'Paola', paraElla = 'Paola';
+  let nombreEl = 'Fer', nombreElla = '', paraElla = '';   // los nombres llegan sellados junto con las cartas
   let modo = 'respuesta';       // respuesta (a la carta que se está leyendo) · nueva (desde la mesa)
   let antesDeEscribir = 'leyendo';
-  let paraElegido = '';
+  let paraElegido = '';         // 'el' o 'ella'
   let flotando = null;
   let observador = null;
 
@@ -71,16 +71,18 @@
   let enviadas;                 // cartas escritas en este teléfono: para quien las escribió ya están leídas
   try { enviadas = new Set(JSON.parse(almacen.leer('enviadas') || '[]')); } catch (_) { enviadas = new Set(); }
   const marcarEnviada = id => { enviadas.add(id); almacen.escribir('enviadas', JSON.stringify([...enviadas])); };
-  // Quién usa este teléfono: se sabe cuando escribe una carta (y queda guardado aquí).
+  // Cada carta es de un lado de la mesa: 'el' o 'ella' (los nombres, Fer y el de ella, vienen en el paquete).
+  // Quién usa este teléfono se sabe cuando escribe una carta, y queda guardado aquí.
   let yo = comoElla ? '' : (almacen.leer('yo') || '');
+  const LADOS = ['el', 'ella'];
   const primera = s => String(s || '').trim().split(/\s+/)[0] || '';
   const mismo = (a, b) => !!a && !!b && a.toLocaleLowerCase('es') === b.toLocaleLowerCase('es');
-  const remiteDe = c => primera(c.remite) || nombreEl;
-  const esDeEl = c => mismo(remiteDe(c), nombreEl);
-  const esMia = c => !!yo && mismo(remiteDe(c), yo);
-  const otroDe = n => (mismo(n, nombreEl) ? nombreElla : nombreEl);
+  const ladoDe = c => (LADOS.includes(c.lado) ? c.lado : (mismo(primera(c.para), nombreEl) ? 'ella' : 'el'));   // quién la escribió
+  const otroLado = l => (l === 'el' ? 'ella' : 'el');
+  const nombreDe = l => (l === 'el' ? nombreEl : nombreElla);
+  const esMia = c => LADOS.includes(yo) && ladoDe(c) === yo;
   const inicial = n => (primera(n).charAt(0) || '?').toLocaleUpperCase('es');
-  function fijarYo(n) { n = primera(n); if (!n || comoElla) return; yo = n; almacen.escribir('yo', n); }
+  function fijarYo(l) { if (!LADOS.includes(l) || comoElla) return; yo = l; almacen.escribir('yo', l); }
   const esLeida = c => leidas.has(c.id) || enviadas.has(c.id) || esMia(c);
   const momentoDe = c => String(c.momento || c.fecha || '');
   const ordenar = l => l.slice().sort((a, b) => momentoDe(b).localeCompare(momentoDe(a)) || String(b.id).localeCompare(String(a.id)));
@@ -393,7 +395,7 @@
     $('#dir1').textContent = l1;
     $('#dir2').textContent = l2;
     $('#dir3').textContent = c.direccion || 'Presente';
-    $('#remite').textContent = 'Remite: ' + (c.remite || 'Fer');
+    $('#remite').textContent = 'Remite: ' + (c.remite || nombreDe(ladoDe(c)));
     const [a, m, d] = String(c.fecha || '').split('-').map(Number);
     $('#estampilla').innerHTML = svgEstampilla('LA COSTUMBRE', c.estampilla || '1 beso');
     $('#matasellos').innerHTML = svgMatasellos(d || '', m ? MESES[m - 1] : '', a || '');
@@ -659,12 +661,12 @@
   function pintarPara() {                      // a quién va: fijo si es respuesta; a elegir si es nueva
     if (!paraNuevo) return;
     if (modo === 'respuesta') {
-      paraNuevo.innerHTML = `<span class="rotulo">Para</span><span class="nombre">${escapar(remiteDe(actual || {}))}</span>`;
+      paraNuevo.innerHTML = `<span class="rotulo">Para</span><span class="nombre">${escapar(nombreDe(ladoDe(actual || {})))}</span>`;
       return;
     }
-    paraNuevo.innerHTML = '<span class="rotulo">Para</span>' + [nombreElla, nombreEl].map(n => {
-      const si = mismo(n, paraElegido);
-      return `<button type="button" class="chip${si ? ' elegido' : ''}" data-para="${escapar(n)}" aria-pressed="${si}">${escapar(n)}</button>`;
+    paraNuevo.innerHTML = '<span class="rotulo">Para</span>' + ['ella', 'el'].map(l => {
+      const si = l === paraElegido;
+      return `<button type="button" class="chip${si ? ' elegido' : ''}" data-para="${l}" aria-pressed="${si}">${escapar(nombreDe(l))}</button>`;
     }).join('');
   }
 
@@ -674,7 +676,7 @@
     modo = nueva ? 'nueva' : 'respuesta';
     antesDeEscribir = estado;
     estado = 'escribiendo';
-    if (nueva) paraElegido = yo ? otroDe(yo) : '';
+    if (nueva) paraElegido = LADOS.includes(yo) ? otroLado(yo) : '';
     pintarPara();
     let b = {};
     try { b = JSON.parse(almacen.leer('borrador') || '{}') || {}; } catch (_) { b = {}; }
@@ -703,7 +705,7 @@
   async function enviar() {
     if (estado !== 'escribiendo') return;
     const cuerpo = cuerpoNuevo.value.replace(/\s+$/, '');
-    if (modo === 'nueva' && !paraElegido) { avisoEscribir.textContent = 'Elige para quién es la carta.'; return; }
+    if (modo === 'nueva' && !LADOS.includes(paraElegido)) { avisoEscribir.textContent = 'Elige para quién es la carta.'; return; }
     if (!cuerpo.trim()) { avisoEscribir.textContent = 'Primero escribe tu carta.'; cuerpoNuevo.focus(); return; }
     estado = 'enviando';
     guardarBorrador();
@@ -712,24 +714,19 @@
     const ahora = new Date(), de = actual || {}, firma = firmaNueva.value.trim();
     const titulo = tituloNuevo ? tituloNuevo.value.trim() : '';
     const fecha = `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}`;
-    let remite, para, enRespuestaA = '';
-    if (modo === 'respuesta') {
-      remite = primera(de.para) || nombreElla;
-      para = remiteDe(de);
-      enRespuestaA = de.id || '';
-    } else {
-      para = paraElegido;
-      remite = otroDe(para);
-    }
+    // una respuesta va a quien escribió la carta que se está leyendo; una nueva, a quien se eligió
+    const paraLado = modo === 'respuesta' ? ladoDe(de) : paraElegido, deLado = otroLado(paraLado);
+    const para = nombreDe(paraLado), remite = nombreDe(deLado);
     const carta = {
       titulo: titulo || (modo === 'respuesta' && de.titulo ? `Respuesta a «${de.titulo}»` : 'Una carta para ti'),
-      para: mismo(para, nombreElla) ? paraElla : para,
+      para: paraLado === 'ella' ? (paraElla || para) : para,   // en el sobre, la misma dirección de las cartas de él
       remite,
+      lado: deLado,
       sello: `${inicial(remite)}·${inicial(para)}`,
       fecha, momento: `${fecha}T${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`,
       fechaTexto: fechaLarga(ahora),
       cuerpo: firma ? `${cuerpo}\n\n${firma}` : cuerpo,
-      enRespuestaA
+      enRespuestaA: modo === 'respuesta' ? (de.id || '') : ''
     };
     try {
       const paquete = await sellarPaquete(llaveActual, carta);
@@ -745,7 +742,7 @@
         : 'No se pudo enviar. Tu carta quedó guardada aquí: revisa la conexión y vuelve a intentarlo.';
       return;
     }
-    fijarYo(remite);
+    fijarYo(deLado);
     marcarEnviada(carta.id);
     almacen.borrar('borrador');
     cartas = ordenar([...cartas, carta]);
@@ -771,7 +768,7 @@
   function htmlCartaMesa(c) {
     const leida = esLeida(c), r = azar(hash(c.id) % 2147483646 + 1);
     const giro = ((r() - .5) * 5.2).toFixed(2), corre = ((r() - .5) * 12).toFixed(1);
-    const remite = remiteDe(c), sello = c.sello || `${inicial(remite)}·${inicial(otroDe(remite))}`;
+    const l = ladoDe(c), sello = c.sello || `${inicial(nombreDe(l))}·${inicial(nombreDe(otroLado(l)))}`;
     const etiqueta = `${c.titulo || 'Una carta'}, ${c.fechaTexto || ''}${leida ? '' : ', sin abrir'}`;
     return `<li><button type="button" class="carta-mesa ${leida ? 'abierta' : 'cerrada'}" data-i="${cartas.indexOf(c)}" style="--giro:${giro}deg;--corre:${corre}px" aria-label="${escapar(etiqueta)}">
         <span class="sm-marco" aria-hidden="true"><span class="sm">
@@ -784,10 +781,11 @@
         <span class="pie-carta" aria-hidden="true"><em>${escapar(c.fechaTexto || '')}</em><strong>${escapar(c.titulo || 'Una carta')}</strong>${leida ? '' : '<span class="nueva">sin abrir</span>'}</span>
       </button></li>`;
   }
-  function htmlLado(quien, suyas) {
-    const n = suyas.length, otro = otroDe(quien);
+  function htmlLado(lado) {
+    const suyas = cartas.filter(c => ladoDe(c) === lado), n = suyas.length;
+    const quien = nombreDe(lado), otro = nombreDe(otroLado(lado));
     const cuantas = n ? `${n === 1 ? 'una carta' : n + ' cartas'} para ${otro}` : 'todavía ninguna';
-    const vacia = mismo(quien, yo) ? 'Aquí quedarán tus cartas' : `Aquí quedarán las cartas de ${quien}`;
+    const vacia = lado === yo ? 'Aquí quedarán tus cartas' : `Aquí quedarán las cartas de ${quien}`;
     return `<section class="lado"><h3><span class="quien">${escapar(quien)}</span><span class="cuantas">${escapar(cuantas)}</span></h3>` +
       (n ? `<ol class="pila">${suyas.map(htmlCartaMesa).join('')}</ol>` : `<p class="vacia">${escapar(vacia)}</p>`) + '</section>';
   }
@@ -799,18 +797,24 @@
     return '';
   }
   function armarMesa() {
-    lista.innerHTML = htmlLado(nombreEl, cartas.filter(esDeEl)) + htmlLado(nombreElla, cartas.filter(c => !esDeEl(c)));
+    lista.innerHTML = htmlLado('el') + htmlLado('ella');
+    const n = cartas.filter(c => !esLeida(c)).length;
+    if (nuevasMesa) nuevasMesa.textContent = n > 1 ? `Tienes ${n} cartas sin abrir` : (n ? 'Tienes una carta sin abrir' : '');
     if (avisoMesa) avisoMesa.textContent = avisoDelBuzon();
     if (btnEscribirNueva) btnEscribirNueva.hidden = !puedeEscribir();
   }
+  // Desde un botón la mesa crece desde ese botón y se puede volver; al llegar por el enlace, la mesa es el comienzo.
   function abrirArchivo(e) {
     if (archivo.classList.contains('visible')) return;
+    const boton = e && e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget : null;
     armarMesa();
-    const o = e && e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : null;
+    btnVolver.hidden = !boton;
+    const o = boton ? boton.getBoundingClientRect() : null;
     archivo.style.transformOrigin = o && o.width ? `${(o.left + o.width / 2).toFixed(0)}px ${(o.top + o.height / 2).toFixed(0)}px` : '50% 62%';
     archivo.scrollTop = 0;
     archivo.classList.add('visible');
     archivo.setAttribute('aria-hidden', 'false');
+    document.documentElement.classList.add('en-mesa');          // el sobre y la carta se apagan; el cielo queda
     if (reducido) return;
     archivo.animate([{ transform: 'scale(.93)' }, { transform: 'none' }], { duration: 850, easing: 'cubic-bezier(.2,.7,.2,1)' });
     lista.querySelectorAll('.lado').forEach((lado, col) => {          // las cartas bajan a la mesa una tras otra
@@ -824,6 +828,7 @@
     if (!archivo.classList.contains('visible')) return;
     archivo.classList.remove('visible');
     archivo.setAttribute('aria-hidden', 'true');
+    document.documentElement.classList.remove('en-mesa');
     if (reducido) return;
     const a = archivo.animate([{ transform: 'none' }, { transform: 'scale(.95)' }], { duration: 600, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     a.finished.then(() => a.cancel(), () => {});
@@ -843,6 +848,7 @@
     armarTexto(c);
     estado = 'cerrado';
     encabezado.textContent = c.titulo || 'Una carta para ti';
+    pie.classList.add('visible');
     anim(encabezado, [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
     anim(sobre, [{ opacity: 0, transform: 'translateY(-22px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 950, easing: 'cubic-bezier(.2,.7,.2,1)' });
     flotar();
@@ -921,25 +927,26 @@
     if (!datos || !Array.isArray(datos.cartas) || !datos.cartas.length) return bloquear();
     almacen.escribir('llave', llave);
     llaveActual = llave;
+    // los nombres de la mesa (Fer y el de ella) vienen sellados; los paquetes antiguos no los traían
+    const nombres = datos.nombres || {};
     const deEl = datos.cartas.find(c => c.para) || datos.cartas[0];   // las del paquete las escribe él
-    nombreEl = primera(deEl.remite) || 'Fer';
-    paraElla = String(deEl.para || 'Paola').trim() || 'Paola';
-    nombreElla = primera(paraElla);
+    paraElla = String(deEl.para || '').trim();
+    nombreEl = String(nombres.el || '').trim() || primera(deEl.remite) || 'Fer';
+    nombreElla = String(nombres.ella || '').trim() || primera(paraElla);
+    if (yo && !LADOS.includes(yo)) fijarYo(mismo(primera(yo), nombreEl) ? 'el' : 'ella');   // antes se guardaba el nombre
     const leidasDelBuzon = await delBuzon;
     cartas = ordenar([...datos.cartas, ...(leidasDelBuzon || []), ...(await cartasPropias(llave, leidasDelBuzon))]);
-    if (!yo) { const propia = cartas.find(c => enviadas.has(c.id)); if (propia) fijarYo(remiteDe(propia)); }
+    if (!yo) { const propia = cartas.find(c => enviadas.has(c.id)); if (propia) fijarYo(ladoDe(propia)); }
     const sinAbrir = cartas.filter(c => !esLeida(c));
     actual = sinAbrir[0] || cartas.find(c => !enviadas.has(c.id) && !esMia(c)) || cartas[0];
     prepararSobre(actual);
     armarTexto(actual);
     btnArchivo.hidden = false;
     btnArchivo.textContent = 'Nuestra mesa';
-    encabezado.textContent = sinAbrir.length > 1 ? `Tienes ${sinAbrir.length} cartas sin abrir`
-      : (sinAbrir.length === 1 ? 'Tienes una carta' : 'Una carta para ti');
+    encabezado.textContent = actual.titulo || 'Una carta para ti';
     estado = 'cerrado';
-    entrar();
-    if (qs.get('estado') === 'lectura') { rapidez = 40; setTimeout(abrir, 60); return; }   // solo para revisar
-    if (!sinAbrir.length && cartas.length > 1) abrirArchivo();       // sin nada nuevo, se llega a la mesa
+    if (qs.get('estado') === 'lectura') { entrar(); rapidez = 40; setTimeout(abrir, 60); return; }   // solo para revisar
+    abrirArchivo();                              // el enlace abre en la mesa: las nuevas esperan con su lacre
   }
 
   sobre.addEventListener('click', alTocarSobre);
@@ -969,7 +976,7 @@
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (estado === 'escribiendo') cerrarEscribir();
-    else if (archivo.classList.contains('visible')) cerrarArchivo();
+    else if (archivo.classList.contains('visible')) { if (!btnVolver.hidden) cerrarArchivo(); }
     else if (estado === 'leyendo') guardar();
   });
 

@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=Dancing+Script:wght@500&family=Pinyon+Script&display=swap">
-<link rel="stylesheet" href="estilo.css?v=2026120204">
+<link rel="stylesheet" href="estilo.css?v=2026120205">
 </head>
 <body>
 
@@ -73,6 +73,8 @@
 <canvas id="cielo" aria-hidden="true"></canvas>
 <div id="brillos" class="brillos" aria-hidden="true"></div>
 
+<!-- El sobre, la carta y el pie: se apagan cuando está la mesa (el cielo queda) -->
+<div id="mundo" class="mundo">
 <main id="escena" class="escena">
   <p id="encabezado" class="encabezado"></p>
 
@@ -135,6 +137,7 @@
     <button type="button" id="btnArchivo">Nuestra mesa</button>
   </nav>
 </section>
+</div>
 
 <section id="escribir" class="escribir" aria-hidden="true">
   <div class="sobre-datos">
@@ -158,6 +161,7 @@
 <section id="archivo" class="archivo mesa" aria-hidden="true" aria-labelledby="tituloMesa">
   <h2 id="tituloMesa">Nuestra mesa</h2>
   <p class="mesa-sub">las cartas de los dos</p>
+  <p id="nuevasMesa" class="nuevas-mesa" role="status" aria-live="polite"></p>
   <div class="tablero">
     <div id="listaCartas" class="lados"></div>
   </div>
@@ -170,6 +174,6 @@
 
 <noscript><p class="sin-js">Esta carta necesita JavaScript para abrirse.</p></noscript>
 <script src="cartas.js"></script>
-<script src="sobre.js?v=2026120204"></script>
+<script src="sobre.js?v=2026120205"></script>
 </body>
 </html>
